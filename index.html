@@ -1171,7 +1171,7 @@ function wrapPrompt(w, withComments) {
   const per = w.cycle === "yearly" ? "year" : "quarter";
   const L = [
     "I use a private life-goals app. Below are the results of my " + w.cycle + " check-in, covering " + fmtDate(w.start) + " to " + fmtDate(w.s.at) + ".",
-    "Please write (1) a short, warm wrap-up of my " + per + " that I can read in a minute, and (2) a simple scene-by-scene script for a 30 to 45 second vertical video, with on-screen text and an optional voiceover line for each scene. Refer to my own comments where I've given them. Be encouraging but honest, and don't invent anything I haven't told you. Finish with a look ahead to my goals for the next " + per + ".",
+    "Please create a short video of my " + per + ": vertical (9:16), about 30 to 45 seconds, with on-screen text and, if you can, a simple voiceover or music. Make the video itself, not a written summary. If you can't produce a video file directly, build it with whatever tools you have (for example code that renders an animated slideshow) and give me the finished file or a link to it. Only if that is truly impossible, say so plainly and give me a scene-by-scene storyboard I can paste into a video tool. Base the scenes on my results and my own comments below, quoting or paraphrasing my comments where I've given them. Be encouraging but honest, and don't invent anything I haven't told you. Finish with a look ahead to my goals for the next " + per + ".",
     "", "Area by area (change since my last " + w.cycle + " check-in):",
   ];
   w.byDomain.forEach(x => {
@@ -1237,7 +1237,7 @@ function openWrap(cycle) {
       const prompt = wrapPrompt(w, aiNotes);
       const ta = h("textarea", { readonly: true, "aria-label": "AI prompt", style: "min-height:150px;font-size:.8rem" }); ta.value = prompt;
       kids.push(h("details", { class: "prompt-box" }, h("summary", null, "Polish with AI (optional)"),
-        h("p", { class: "muted", style: "font-size:.85rem" }, "Copy this prompt and paste it into Claude or any AI assistant to get a written recap or a video script. It only leaves this app when you paste it somewhere."),
+        h("p", { class: "muted", style: "font-size:.85rem" }, "Copy this prompt and paste it into Claude or any AI assistant that can make videos. It asks for a short video built from your results and comments. It only leaves this app when you paste it somewhere."),
         ta, h("div", { class: "btns" },
           h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(prompt); toast("Prompt copied"); } catch (e) { ta.focus(); ta.select(); toast("Select and copy the text"); } } }, "Copy prompt"),
           h("a", { class: "btn", href: "https://claude.ai/new", target: "_blank", rel: "noopener noreferrer" }, "Open Claude"))),
