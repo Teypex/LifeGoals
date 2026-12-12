@@ -200,6 +200,13 @@ input[type=date] { border: 1px solid var(--line); background: var(--surface); bo
 .span-box { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .span-row select { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 10px; padding: 7px 10px; }
 .ongoing-mark { width: 18px; text-align: center; color: var(--accent); font-weight: 700; }
+.wrap-bg { z-index: 30; }
+.wrap-canvas, .wrap-video { width: 100%; max-width: 300px; align-self: center; border-radius: 14px; background: #111; }
+.chk { display: flex; gap: 10px; align-items: flex-start; font-size: 0.92rem; }
+.prog { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.prog > i { display: block; height: 100%; background: var(--accent); width: 0; }
+.prompt-box summary { cursor: pointer; font-weight: 600; }
+.prompt-box { display: flex; flex-direction: column; gap: 10px; }
 .journal { display: flex; flex-direction: column; gap: 16px; }
 .entry { border-left: 3px solid var(--line); padding-left: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 0.92rem; }
 .entry .d { font-size: 0.78rem; color: var(--muted); }
@@ -249,7 +256,7 @@ const LIBRARY = {
     tips: ["Put family time in the calendar like any other commitment.", "Small, regular rituals usually matter more than big occasional events.", "Ask each family member what they want more of, rather than guessing."] },
   career: { match: ["career", "work", "job", "business"],
     ideas: ["Finish one course or certification this year", "Ask for feedback from my manager each quarter", "Update my CV and portfolio", "Have coffee with one new contact a month", "Block two hours of deep work daily"],
-    tips: ["Write down what you accomplished each week; it makes reviews and CVs easy.", "Separate 'growing in this job' goals from 'next job' goals.", "Protect your best hours for your most important work."] },
+    tips: ["Write down what you accomplished each week; it makes reviews and CVs easy.", "Build genuine, reciprocal networks.", "Seek mentors for candid advice and perspective.", "Protect your best hours for your most important work."] },
   money: { match: ["finance", "money", "financial", "savings", "budget"],
     ideas: ["Build an emergency fund of three months' expenses", "Review subscriptions and cancel unused ones", "Automate a fixed transfer to savings on payday", "Check my superannuation or pension settings", "Track spending for one full month"],
     tips: ["Automate good decisions so they happen without willpower.", "Know your monthly fixed costs before setting savings targets.", "For investment or tax decisions, check with a licensed adviser."] },
@@ -758,21 +765,6 @@ function renderDetail(d) {
         : h("button", { class: "btn", style: "padding:3px 10px;font-size:.8rem", onclick: () => { d.goals.push({ id: uid(), text: idea, done: false, createdAt: new Date().toISOString() }); commit(); toast("Added to goals"); } }, "+ Goal"))))));
   right.append(h("section", { class: "panel" }, h("h3", null, d.name + " tips"), h("ul", { class: "tips" }, lib.tips.map(t => h("li", null, t)))));
 
-  const lLabel = h("input", { type: "text", id: "ll-" + d.id, placeholder: "Label" });
-  const lUrl = h("input", { type: "url", id: "lu-" + d.id, placeholder: "https://…" });
-  const addLink = () => {
-    let u = lUrl.value.trim(); if (!u) return;
-    if (!/^https?:\/\//i.test(u)) u = "https://" + u;
-    if (!/^https:\/\//i.test(u)) { toast("Use an https:// link"); return; }
-    d.links.push({ id: uid(), label: lLabel.value.trim() || u.replace(/^https:\/\//, ""), url: u }); commit();
-  };
-  right.append(h("section", { class: "panel" }, h("h3", null, d.name + " links"),
-    d.links.length ? h("ul", { class: "res-list" }, d.links.map(k => h("li", null,
-      h("span", null, /^https:\/\//i.test(k.url) ? h("a", { href: k.url, target: "_blank", rel: "noopener noreferrer" }, k.label) : k.label),
-      h("button", { class: "x", "aria-label": "Remove link", onclick: () => { d.links = d.links.filter(x => x.id !== k.id); commit(); } }, "×"))))
-      : h("p", { class: "muted", style: "font-size:.9rem" }, "Save articles, apps or services that help with " + d.name.toLowerCase() + "."),
-    h("div", { class: "link-add" }, lLabel, lUrl, h("button", { class: "btn", onclick: addLink }, "Add link"))));
-
   grid.append(left, right); wrap.append(grid);
   return wrap;
 }
@@ -1037,9 +1029,223 @@ function renderCycles() {
       h("div", { class: "kv" }, h("span", { class: "eyebrow" }, "Next due"), h("span", { class: "v2" }, nextTxt), h("span", { class: "muted sm" }, nextSub)),
       h("div", { class: "cycle-actions" },
         h("button", { class: "btn" + (isDue ? " primary" : ""), onclick: () => startCheckin(key) }, "Start " + c.adj + " check-in"),
+        (last && c.months) ? h("button", { class: "linkish", onclick: () => openWrap(key) }, "Wrap-up video") : null,
         due ? h("a", { class: "linkish", href: gcalUrl(key, due), target: "_blank", rel: "noopener noreferrer" }, "Add to calendar") : null)));
   }
   return h("section", { class: "cycles-wrap", "aria-label": "Check-in cycles" }, h("h2", null, "Check-in cycles"), grid);
+}
+// ---------- wrap-up video (made on the device, nothing is uploaded) ----------
+const WRAP_W = 720, WRAP_H = 1280;
+function wrapData(cycle) {
+  const s = lastSession(cycle); if (!s) return null;
+  const prevS = state.sessions.filter(x => x.cycle === cycle && x.at < s.at).sort((a, b) => a.at.localeCompare(b.at)).at(-1);
+  const sd = new Date(s.at); sd.setMonth(sd.getMonth() - CYCLES[cycle].months);
+  const start = prevS ? prevS.at : sd.toISOString();
+  const rated = state.domains.map(d => ({ name: d.name, e: s.entries[d.id] })).filter(x => x.e && typeof x.e.change === "number");
+  const counts = { up: rated.filter(x => x.e.change > 0).length, steady: rated.filter(x => x.e.change === 0).length, down: rated.filter(x => x.e.change < 0).length };
+  const avg = rated.length ? rated.reduce((n, x) => n + x.e.change, 0) / rated.length : 0;
+  const goals = state.domains.flatMap(d => d.goals.filter(g => g.done && !g.habit && g.doneAt && g.doneAt > start).map(g => g.text));
+  const keptIds = s.habits ? s.habits.kept : [];
+  const habits = state.domains.flatMap(d => d.goals.filter(g => keptIds.includes(g.id)).map(g => ({ text: g.text, rec: keptRecord(g.id) })));
+  const casualSess = state.sessions.filter(x => x.cycle === "casual" && x.at > start).sort((a, b) => a.at.localeCompare(b.at));
+  const highlights = [];
+  casualSess.forEach(cs => state.domains.forEach(d => { const e = cs.entries[d.id]; if (e && e.good) highlights.push({ who: d.name, text: e.good }); }));
+  const byDomain = state.domains.map(d => {
+    const e = s.entries[d.id];
+    return { name: d.name, change: e && typeof e.change === "number" ? e.change : null, note: (e && e.note) || "",
+      casual: casualSess.map(cs => ({ at: cs.at, good: (cs.entries[d.id] || {}).good || "", hard: (cs.entries[d.id] || {}).hard || "" })).filter(x => x.good || x.hard) };
+  });
+  const rank = g => g.kind === "ongoing" ? 1 : (spanDays(g.span) === Infinity ? 2 : 0);
+  const ahead = state.domains.flatMap(d => d.goals.filter(g => !g.done).map(g => ({ domain: d.name, text: g.text, ongoing: g.kind === "ongoing", freq: FREQS[g.freq] || "", span: spanLabel(g.span), rank: rank(g), days: spanDays(g.span) })))
+    .sort((a, b) => a.rank - b.rank || a.days - b.days || a.domain.localeCompare(b.domain) || a.text.localeCompare(b.text));
+  return { cycle, s, start, rated, counts, avg, goals, habits, highlights, byDomain, ahead };
+}
+function wrapScenes(w, notes) {
+  const per = w.cycle === "yearly" ? "year" : "quarter";
+  const sc = [{ k: "title", dur: 3.4, big: "Your " + per + " in review", sub: fmtDate(w.start) + " to " + fmtDate(w.s.at) }];
+  if (w.rated.length) {
+    const head = w.avg >= 0.75 ? "A " + per + " of real progress" : w.avg <= -0.75 ? "A tougher " + per + ", and you kept showing up" : (w.counts.up && w.counts.down) ? "Ups and downs, and you kept going" : "A steady " + per;
+    sc.push({ k: "overview", dur: 4.4, head, counts: w.counts });
+    [...w.rated].sort((a, b) => Math.abs(b.e.change) - Math.abs(a.e.change) || a.name.localeCompare(b.name)).slice(0, 6)
+      .forEach(x => { const q = notes && x.e.note ? x.e.note : ""; sc.push({ k: "domain", dur: q ? 5 : 3.6, name: x.name, v: x.e.change, quote: q }); });
+  }
+  if (w.goals.length) sc.push({ k: "list", dur: 4.2, title: "Goals completed", n: w.goals.length, items: w.goals.slice(0, 4) });
+  if (w.habits.length) sc.push({ k: "list", dur: 4.2, title: "Habits kept up", n: w.habits.length, items: w.habits.slice(0, 4).map(x => x.text) });
+  if (notes) w.highlights.slice(0, 2).forEach(q => sc.push({ k: "quote", dur: 4.6, who: q.who, text: q.text }));
+  const items = w.ahead.slice(0, 4).map(g => g.text + (g.ongoing ? " (ongoing)" : ""));
+  if (w.ahead.length > 4) items.push("and " + (w.ahead.length - 4) + " more");
+  sc.push({ k: "ahead", dur: w.ahead.length ? 5 : 4.6, title: "Goals for the " + per + " ahead", n: w.ahead.length, items });
+  sc.push({ k: "end", dur: 3.6, sub: "See you at your next " + per + " check-in." });
+  return sc;
+}
+function wrapLines(ctx, str, maxW) {
+  const out = []; let cur = "";
+  for (const w of String(str).split(/\s+/)) { const t = cur ? cur + " " + w : w; if (!cur || ctx.measureText(t).width <= maxW) cur = t; else { out.push(cur); cur = w; } }
+  if (cur) out.push(cur); return out;
+}
+function fitText(ctx, str, maxW) {
+  if (ctx.measureText(str).width <= maxW) return str;
+  while (str.length > 1 && ctx.measureText(str + "…").width > maxW) str = str.slice(0, -1);
+  return str + "…";
+}
+function drawWrap(ctx, sc, t, p) {
+  const W = WRAP_W, H = WRAP_H;
+  const pal = sc.k === "domain" ? (sc.v > 0 ? ["#1f7a5a", "#0f3d30"] : sc.v < 0 ? ["#b5651d", "#5a2f10"] : ["#4a5d8f", "#222c4a"]) : ["#2f4690", "#141d45"];
+  const g = ctx.createLinearGradient(0, 0, W * 0.4, H); g.addColorStop(0, pal[0]); g.addColorStop(1, pal[1]);
+  ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const a = (d, len = 0.6) => Math.max(0, Math.min(1, (t - d) / len));
+  const e3 = x => 1 - Math.pow(1 - x, 3);
+  const fade = Math.max(0, Math.min(1, (sc.dur - t) / 0.4));
+  const font = (size, weight, italic) => (italic ? "italic " : "") + weight + " " + size + "px Inter, system-ui, -apple-system, sans-serif";
+  const T = (str, x, y, size, weight, alpha, align, italic) => { ctx.globalAlpha = Math.max(0, Math.min(1, alpha)) * fade; ctx.fillStyle = "#fff"; ctx.font = font(size, weight, italic); ctx.textAlign = align || "center"; ctx.textBaseline = "middle"; ctx.fillText(str, x, y); ctx.globalAlpha = 1; };
+  const block = (str, x, y, size, weight, maxW, lh, alpha, maxLines, italic) => {
+    ctx.font = font(size, weight, italic); let ls = wrapLines(ctx, str, maxW);
+    if (ls.length > maxLines) { ls = ls.slice(0, maxLines); ls[maxLines - 1] = fitText(ctx, ls[maxLines - 1] + "…", maxW); }
+    ls.forEach((l, i) => T(l, x, y + i * lh, size, weight, alpha, "center", italic)); return ls.length;
+  };
+  if (sc.k === "title") {
+    const dy = (1 - e3(a(0.25))) * 40;
+    T("LIFEGOALS", W / 2, 360, 32, 700, a(0) * 0.7);
+    const n = block(sc.big, W / 2, 560 + dy, 100, 800, W - 120, 118, a(0.25), 3);
+    T(sc.sub, W / 2, 560 + n * 118 + 30 + dy, 40, 500, a(0.9) * 0.85);
+  } else if (sc.k === "overview") {
+    block(sc.head, W / 2, 300, 66, 800, W - 120, 80, a(0.1), 3);
+    [["↑", sc.counts.up, "improved"], ["→", sc.counts.steady, "steady"], ["↓", sc.counts.down, "declined"]].forEach(([ar, n, lab], i) => {
+      const al = a(0.7 + i * 0.35), y = 660 + i * 170, val = Math.round(n * e3(a(0.9 + i * 0.35, 0.9)));
+      T(ar, 150, y, 110, 800, al); T(String(val), 310, y, 130, 800, al); T(lab, 410, y + 8, 52, 600, al, "left");
+    });
+  } else if (sc.k === "domain") {
+    T(sc.name, W / 2, 270 + (1 - e3(a(0.1))) * 30, 88, 800, a(0.1));
+    const arrow = { "-2": "↓↓", "-1": "↓", "0": "→", "1": "↑", "2": "↑↑" }[sc.v];
+    T(arrow, W / 2, 560, Math.max(1, Math.round(260 * e3(a(0.35, 0.7)))), 800, a(0.35, 0.3));
+    T(scaleOf(sc.v).label, W / 2, 780, 58, 700, a(0.9));
+    if (sc.quote) block("“" + sc.quote + "”", W / 2, 920, 40, 500, W - 140, 56, a(1.4), 5, true);
+  } else if (sc.k === "list") {
+    T(sc.title, W / 2, 270, 72, 800, a(0.1));
+    T(String(Math.round(sc.n * e3(a(0.3, 0.8)))), W / 2, 500, 220, 800, a(0.3));
+    sc.items.forEach((it, i) => { ctx.font = font(44, 600); const s = fitText(ctx, it, W - 200), al = a(1 + i * 0.3), y = 740 + i * 100; T("•", 80, y, 44, 800, al, "left"); T(s, 130, y, 44, 600, al, "left"); });
+  } else if (sc.k === "quote") {
+    T("What went well", W / 2, 300, 42, 700, a(0.1) * 0.85);
+    block("“" + sc.text + "”", W / 2, 520, 54, 600, W - 140, 74, a(0.4), 6, true);
+    T("— " + sc.who, W / 2, 1000, 40, 600, a(1.2) * 0.85);
+  } else if (sc.k === "ahead") {
+    block(sc.title, W / 2, 250, 66, 800, W - 120, 80, a(0.1), 2);
+    if (sc.n) {
+      T(String(Math.round(sc.n * e3(a(0.3, 0.8)))), W / 2, 540, 200, 800, a(0.3));
+      sc.items.forEach((it, i) => { ctx.font = font(44, 600); const s = fitText(ctx, it, W - 200), al = a(1 + i * 0.3), y = 760 + i * 95; T("•", 80, y, 44, 800, al, "left"); T(s, 130, y, 44, 600, al, "left"); });
+    } else {
+      T("+", W / 2, 560, Math.max(1, Math.round(220 * e3(a(0.3, 0.7)))), 800, a(0.3, 0.3));
+      block("You haven't set any goals going forward yet.", W / 2, 800, 48, 700, W - 140, 64, a(0.9), 3);
+      block("Add a few so your next check-in has something to look back on.", W / 2, 1000, 40, 500, W - 160, 56, a(1.5), 3);
+    }
+  } else {
+    T("Keep going.", W / 2, 520, 96, 800, a(0.2));
+    block(sc.sub, W / 2, 700, 46, 500, W - 140, 64, a(0.8), 3);
+  }
+  T("LifeGoals", W / 2, H - 80, 28, 600, 0.55);
+  ctx.globalAlpha = 0.5; ctx.fillStyle = "#fff"; ctx.fillRect(0, H - 14, W * p, 14); ctx.globalAlpha = 1;
+}
+function recordWrap(cv, scenes, onProgress) {
+  return new Promise((resolve, reject) => {
+    const ctx = cv.getContext("2d"); const total = scenes.reduce((n, x) => n + x.dur, 0);
+    const mime = ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find(m => MediaRecorder.isTypeSupported(m)) || "";
+    let rec; try { rec = new MediaRecorder(cv.captureStream(30), mime ? { mimeType: mime, videoBitsPerSecond: 3000000 } : undefined); } catch (e) { reject(e); return; }
+    const chunks = []; let hidden = false;
+    const onVis = () => { if (document.hidden) hidden = true; };
+    document.addEventListener("visibilitychange", onVis);
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onerror = e => { document.removeEventListener("visibilitychange", onVis); reject(e.error || new Error("Recording failed")); };
+    rec.onstop = () => { document.removeEventListener("visibilitychange", onVis); if (hidden) reject(new Error("hidden")); else resolve(new Blob(chunks, { type: (rec.mimeType || mime || "video/webm").split(";")[0] })); };
+    const t0 = performance.now();
+    const frame = () => {
+      const t = (performance.now() - t0) / 1000;
+      if (t >= total || hidden) { rec.stop(); return; }
+      let acc = 0, i = 0; while (i < scenes.length - 1 && t >= acc + scenes[i].dur) { acc += scenes[i].dur; i++; }
+      drawWrap(ctx, scenes[i], t - acc, t / total); onProgress(t / total, total);
+      requestAnimationFrame(frame);
+    };
+    rec.start(500); frame();
+  });
+}
+function wrapPrompt(w, withComments) {
+  const per = w.cycle === "yearly" ? "year" : "quarter";
+  const L = [
+    "I use a private life-goals app. Below are the results of my " + w.cycle + " check-in, covering " + fmtDate(w.start) + " to " + fmtDate(w.s.at) + ".",
+    "Please write (1) a short, warm wrap-up of my " + per + " that I can read in a minute, and (2) a simple scene-by-scene script for a 30 to 45 second vertical video, with on-screen text and an optional voiceover line for each scene. Refer to my own comments where I've given them. Be encouraging but honest, and don't invent anything I haven't told you. Finish with a look ahead to my goals for the next " + per + ".",
+    "", "Area by area (change since my last " + w.cycle + " check-in):",
+  ];
+  w.byDomain.forEach(x => {
+    if (x.change === null && !(withComments && (x.note || x.casual.length))) return;
+    L.push("- " + x.name + (x.change !== null ? ": " + scaleOf(x.change).label : ""));
+    if (withComments) {
+      if (x.note) L.push("  My comment at this check-in: \"" + x.note + "\"");
+      x.casual.forEach(c => { if (c.good) L.push("  Went well (" + fmtShort(c.at) + "): \"" + c.good + "\""); if (c.hard) L.push("  Hard (" + fmtShort(c.at) + "): \"" + c.hard + "\""); });
+    }
+  });
+  if (w.goals.length) L.push("", "Goals I completed: " + w.goals.join("; "));
+  if (w.habits.length) L.push("", "Ongoing habits I kept up: " + w.habits.map(x => x.text + (x.rec ? " (" + x.rec + ")" : "")).join("; "));
+  L.push("");
+  if (w.ahead.length) {
+    L.push("Goals I've set going forward for the next " + per + ":");
+    w.ahead.forEach(g => L.push("- " + g.domain + ": " + g.text + (g.ongoing ? " (ongoing habit" + (g.freq ? ", " + g.freq : "") + ")" : g.span ? " (timeframe " + g.span + ")" : "")));
+  } else L.push("I haven't set any goals going forward yet. Please end with a gentle reminder to set some goals for the next " + per + ".");
+  return L.join("\n");
+}
+function openWrap(cycle) {
+  document.querySelector(".wrap-bg")?.remove();
+  let notes = false, aiNotes = true, mode = "idle", url = null, blob = null, errMsg = "", prog = null;
+  const bg = h("div", { class: "sheet-bg wrap-bg" });
+  const body = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "Wrap-up video" });
+  bg.append(body); document.body.append(bg);
+  const close = () => { if (url) URL.revokeObjectURL(url); bg.remove(); };
+  bg.addEventListener("click", ev => { if (ev.target === bg && mode !== "making") close(); });
+  const supported = typeof MediaRecorder !== "undefined" && !!HTMLCanvasElement.prototype.captureStream;
+  const per = cycle === "yearly" ? "year" : "quarter";
+  const fileName = () => "LifeGoals-" + cycle + "-wrap-up." + (blob && blob.type.includes("mp4") ? "mp4" : "webm");
+  const make = async () => {
+    const w = wrapData(cycle); if (!w) return;
+    const scenes = wrapScenes(w, notes); const cv = h("canvas", { class: "wrap-canvas", width: WRAP_W, height: WRAP_H });
+    mode = "making"; prog = h("i"); draw(cv, prog);
+    try {
+      blob = await recordWrap(cv, scenes, p => { prog.style.width = Math.round(p * 100) + "%"; });
+      if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob); mode = "done";
+    } catch (e) { mode = "error"; errMsg = e && e.message === "hidden" ? "The app needs to stay open on screen while the video is created. Please try again and keep it open." : "Sorry, this device couldn't create the video. You can still use the AI option below."; }
+    draw();
+  };
+  const draw = (cv, progEl) => {
+    const w = wrapData(cycle);
+    const kids = [h("div", null, h("span", { class: "eyebrow" }, CYCLES[cycle].label + " wrap-up"), h("h2", { style: "font-size:1.6rem;margin-top:4px" }, "Your " + per + " in review"))];
+    if (mode === "making") {
+      kids.push(h("p", { class: "muted" }, "Creating your video. This takes about " + Math.round(wrapScenes(w, notes).reduce((n, x) => n + x.dur, 0)) + " seconds, so please keep the app open."), cv, h("div", { class: "prog" }, progEl));
+    } else if (mode === "done") {
+      const file = new File([blob], fileName(), { type: blob.type });
+      const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+      kids.push(h("video", { class: "wrap-video", src: url, controls: true, playsinline: true }),
+        window.claude ? h("p", { class: "muted", style: "font-size:.85rem" }, "Saving and sharing are available in the phone app version.") : null,
+        window.claude ? null : h("div", { class: "btns" },
+          canShare ? h("button", { class: "btn primary", onclick: () => navigator.share({ files: [file], title: "My LifeGoals " + per + " in review" }).catch(() => {}) }, "Share video") : null,
+          h("button", { class: "btn" + (canShare ? "" : " primary"), onclick: () => { const l = h("a", { href: url, download: fileName() }); document.body.append(l); l.click(); l.remove(); } }, "Save video")),
+        h("button", { class: "linkish", style: "align-self:flex-start", onclick: () => { mode = "idle"; draw(); } }, "Make another version"));
+    } else {
+      kids.push(h("p", { class: "lead" }, "A short video of your last " + cycle + " check-in, made right here on your phone. Nothing is uploaded."),
+        mode === "error" ? h("p", { style: "color:var(--s-m2)" }, errMsg) : null,
+        h("label", { class: "chk" }, h("input", { type: "checkbox", id: "wrapNotes", checked: notes, onchange: e => { notes = e.target.checked; draw(); } }), h("span", null, "Show quotes from my notes in the video. Leave this off if you plan to share it.")),
+        h("label", { class: "chk" }, h("input", { type: "checkbox", id: "wrapAiNotes", checked: aiNotes, onchange: e => { aiNotes = e.target.checked; draw(); } }), h("span", null, "Include my comments in the AI prompt below (it only leaves the app if you paste it somewhere).")),
+        supported ? h("button", { class: "btn primary", id: "wrapMake", onclick: make }, "Create video") : h("p", { class: "muted" }, "This browser can't create videos. You can still use the AI option below."));
+    }
+    if (mode !== "making") {
+      const prompt = wrapPrompt(w, aiNotes);
+      const ta = h("textarea", { readonly: true, "aria-label": "AI prompt", style: "min-height:150px;font-size:.8rem" }); ta.value = prompt;
+      kids.push(h("details", { class: "prompt-box" }, h("summary", null, "Polish with AI (optional)"),
+        h("p", { class: "muted", style: "font-size:.85rem" }, "Copy this prompt and paste it into Claude or any AI assistant to get a written recap or a video script. It only leaves this app when you paste it somewhere."),
+        ta, h("div", { class: "btns" },
+          h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(prompt); toast("Prompt copied"); } catch (e) { ta.focus(); ta.select(); toast("Select and copy the text"); } } }, "Copy prompt"),
+          h("a", { class: "btn", href: "https://claude.ai/new", target: "_blank", rel: "noopener noreferrer" }, "Open Claude"))),
+        h("button", { class: "btn ghost", onclick: close }, "Close"));
+    }
+    body.replaceChildren(...kids.filter(Boolean));
+  };
+  draw();
 }
 function renderResult(host) {
   const r = checkin.result;
@@ -1054,6 +1260,7 @@ function renderResult(host) {
     r.extra.map(t => h("p", { class: "muted" }, t)),
     r.counts.length ? h("div", { class: "chips", style: "justify-content:center" }, r.counts.map(c => h("span", { class: "pill" }, c))) : null,
     scheduleBox(checkin.cycle, checkin.at),
+    checkin.cycle !== "casual" ? h("button", { class: "btn", onclick: () => openWrap(checkin.cycle) }, "Create wrap-up video") : null,
     h("button", { class: "btn primary", id: "resultDone", onclick: close }, "Done"));
   host.replaceChildren(h("div", { class: "sheet-bg", onclick: ev => { if (ev.target === ev.currentTarget) close(); } }, sheet));
   setTimeout(() => document.getElementById("resultDone")?.focus(), 0);
