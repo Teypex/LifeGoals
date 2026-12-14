@@ -293,6 +293,9 @@ const LIBRARY = {
   creativity: { match: ["creativ", "music", "painting", "writing", "craft"],
     ideas: ["Spend 20 minutes on a creative project each week", "Finish one small creative project this season", "Try a new medium or technique", "Share something I've made with someone", "Visit a gallery, gig or live performance each month"],
     tips: ["Make time for creating before consuming.", "Choose small, finishable projects; finishing builds momentum.", "Allow rough drafts: quantity comes before quality."] },
+  service: { match: ["service", "volunteer", "charity", "giving", "donat"],
+    ideas: ["Donate $X to Y", "Volunteer in X", "Participate in local decision-making process", "Check in on elderly neighbour"],
+    tips: ["Small, regular acts of service add up.", "Choose causes you genuinely care about."] },
   relationships: { match: ["friends", "friendship", "relationship", "social", "love", "community"],
     ideas: ["Message X", "Call Y", "Have coffee/lunch/dinner with Z", "Organise a date night with A", "Create birthdate calendar and reminders for all friends", "Send X an apology/thank you/appreciation note"],
     tips: ["Friendships mostly grow through repeated, low-effort contact.", "Say yes to invitations more often than feels natural.", "Make the plan specific: a day, a time, a place."] },
@@ -313,7 +316,7 @@ function libraryFor(name) {
   for (const k in LIBRARY) if (LIBRARY[k].match.some(m => n.includes(m))) return LIBRARY[k];
   return GENERIC;
 }
-const TEMPLATES = ["Health", "Family", "Career", "Finances", "Relationships", "Creativity", "Personal growth", "Fun & hobbies", "Home"];
+const TEMPLATES = ["Health", "Family", "Career", "Finances", "Relationships", "Creativity", "Service", "Learning", "Fun & hobbies", "Home"];
 
 // ---------- state ----------
 let state = { domains: [], sessions: [], settings: {} };
@@ -583,7 +586,7 @@ function renderDash() {
     const chips = h("div", { class: "chips" });
     const drawChips = () => { chips.replaceChildren(...TEMPLATES.map(t => h("button", { class: "chip" + (picked.has(t) ? " on" : ""), "aria-pressed": picked.has(t) ? "true" : "false", onclick: () => { picked.has(t) ? picked.delete(t) : picked.add(t); drawChips(); } }, t))); };
     drawChips();
-    const custom = h("input", { type: "text", id: "customFirst", placeholder: "Or type your own, e.g. Faith, Creativity" });
+    const custom = h("input", { type: "text", id: "customFirst", placeholder: "Or type your own, e.g. Faith, Mindfulness" });
     out.push(h("section", { class: "empty" },
       h("h2", null, "Choose the areas of life you want to track"),
       h("p", { class: "muted" }, "Each life domain gets its own check-in: how things have changed since last time, the goals you're carrying forward, and resources to help."),
