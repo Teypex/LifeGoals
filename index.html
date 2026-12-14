@@ -233,6 +233,15 @@ h1, h2 { color: var(--head); }
 .grid > :nth-child(6n+4) { --c: var(--c4); } .grid > :nth-child(6n+5) { --c: var(--c5); } .grid > :nth-child(6n+6) { --c: var(--c6); }
 .grid > .card:not(.add-card) { background: color-mix(in srgb, var(--c) 11%, var(--surface)); border-color: color-mix(in srgb, var(--c) 35%, var(--line)); border-top: 6px solid var(--c); border-radius: 20px; }
 .grid > .card:not(.add-card) h3 { color: color-mix(in srgb, var(--c) 70%, var(--fg)); }
+
+/* Card colour follows latest progress: green = improvement (paler for minor), orange = decline, neutral = steady / no record */
+.grid > .card.tone-p2 { --c:#2E9E5B; --mix:24%; } .grid > .card.tone-p1 { --c:#7FC28E; --mix:16%; }
+.grid > .card.tone-m1 { --c:#F0A94E; --mix:16%; } .grid > .card.tone-m2 { --c:#E8702A; --mix:24%; }
+.grid > .card.tone-0, .grid > .card.tone-none { --c:#BFAF9F; --mix:0%; }
+.grid > .card:not(.add-card) { background: color-mix(in srgb, var(--c) var(--mix, 11%), var(--surface)); }
+.grid > .card.tone-0 h3, .grid > .card.tone-none h3 { color: var(--fg); }
+:root[data-theme="dark"] .grid > .card.tone-0, :root[data-theme="dark"] .grid > .card.tone-none { --c:#6B5A4E; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .grid > .card.tone-0, :root:not([data-theme="light"]) .grid > .card.tone-none { --c:#6B5A4E; } }
 </style>
 </head>
 <body>
@@ -604,7 +613,7 @@ function renderDash() {
     const hist = domainHistory(d.id, dashCyc).filter(isRated);
     const latest = hist.at(-1);
     const open = d.goals.filter(g => !g.done).length;
-    grid.append(h("button", { class: "card", onclick: () => { view = { name: "domain", id: d.id }; window.scrollTo(0, 0); render(); } },
+    grid.append(h("button", { class: "card tone-" + (latest ? ({"-2":"m2","-1":"m1","0":"0","1":"p1","2":"p2"}[Math.max(-2, Math.min(2, Math.round(latest.change)))]) : "none"), onclick: () => { view = { name: "domain", id: d.id }; window.scrollTo(0, 0); render(); } },
       h("div", { class: "head" }, h("h3", null, d.name), sparkline(hist)),
       h("div", { class: "rows" },
         h("div", { class: "row" }, h("span", { class: "muted" }, "Overall change"), pill(latest?.change)),
