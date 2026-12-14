@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>LifeGoals Dashboard</title>
 <meta name="description" content="Check in on the areas of your life, track how they're changing and keep your goals moving.">
-<meta name="theme-color" content="#2F4A8A">
+<meta name="theme-color" content="#D9502E">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -14,34 +14,42 @@
 <style>
 /* Layout: a compass-style dashboard. Life domains as cards, a guided check-in sheet, and a detail view per domain. */
 :root {
-  --bg: #F3F5F7;
-  --surface: #FFFFFF;
-  --surface-2: #E9EDF2;
-  --fg: #17202B;
-  --muted: #5A6675;
-  --line: #D5DCE4;
-  --accent: #2F4A8A;
+  --bg: #FFF6EC;
+  --surface: #FFFDF9;
+  --surface-2: #FCE9D6;
+  --fg: #3A2A22;
+  --muted: #7D6355;
+  --line: #F0D9C3;
+  --accent: #D9502E;
   --accent-fg: #FFFFFF;
-  --accent-soft: #E1E8F6;
+  --accent-soft: #FDE0D2;
+  --head: #B83A1B;
+  --edge: #F0D9C3;
+  --glow: #FFE2BF;
+  --c1:#E4572E; --c2:#F0A12B; --c3:#D9708F; --c4:#8E6BBF; --c5:#3E9C8F; --c6:#E58A3C;
   --series2: #B26A12;
   --s-m2: #B8322A; --s-m1: #D9774A; --s-0: #7D8896; --s-p1: #4E9A6B; --s-p2: #23744A;
   --danger: #B8322A;
   --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-data: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-  --radius: 14px;
+  --radius: 20px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #10151C; --surface: #18202A; --surface-2: #222C38; --fg: #E6EBF1; --muted: #9AA6B4; --line: #2E3A48;
-    --accent: #8FA8E8; --accent-fg: #0F1724; --accent-soft: #23314D; --series2: #E3A04B;
+    --bg: #221915; --surface: #2D221D; --surface-2: #3B2C25; --fg: #F7EADF; --muted: #C9AF9D; --line: #4B382F;
+    --accent: #F2805C; --accent-fg: #2A130B; --accent-soft: #4B2B20; --series2: #E3A04B;
+    --head: #FF9C7C; --edge: #14100D; --glow: #4A2E21;
+    --c1:#F07A55; --c2:#F2B550; --c3:#E88BA8; --c4:#B396E0; --c5:#5CBFB0; --c6:#EE9D5E;
     --s-m2: #E5675E; --s-m1: #E99A70; --s-0: #8E99A7; --s-p1: #6CC08D; --s-p2: #3FA56C; --danger: #E5675E;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #10151C; --surface: #18202A; --surface-2: #222C38; --fg: #E6EBF1; --muted: #9AA6B4; --line: #2E3A48;
-  --accent: #8FA8E8; --accent-fg: #0F1724; --accent-soft: #23314D; --series2: #E3A04B;
+  --bg: #221915; --surface: #2D221D; --surface-2: #3B2C25; --fg: #F7EADF; --muted: #C9AF9D; --line: #4B382F;
+  --accent: #F2805C; --accent-fg: #2A130B; --accent-soft: #4B2B20; --series2: #E3A04B;
+  --head: #FF9C7C; --edge: #14100D; --glow: #4A2E21;
+  --c1:#F07A55; --c2:#F2B550; --c3:#E88BA8; --c4:#B396E0; --c5:#5CBFB0; --c6:#EE9D5E;
   --s-m2: #E5675E; --s-m1: #E99A70; --s-0: #8E99A7; --s-p1: #6CC08D; --s-p2: #3FA56C; --danger: #E5675E;
   color-scheme: dark;
 }
@@ -213,6 +221,18 @@ input[type=date] { border: 1px solid var(--line); background: var(--surface); bo
 .entry .d { font-size: 0.78rem; color: var(--muted); }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 0.9rem; z-index: 30; }
 @media (prefers-reduced-motion: no-preference) { .card, .chip, .btn { transition: border-color .15s, background .15s; } }
+
+/* Sunrise theme: warm cream, coral accents, a different colour on each life-area card */
+body { background: radial-gradient(1200px 500px at 85% -10%, var(--glow) 0%, transparent 60%), var(--bg); background-attachment: fixed; }
+h1, h2 { color: var(--head); }
+.btn, .chip, .pill { border-radius: 999px; }
+.btn.primary { box-shadow: 0 3px 0 color-mix(in srgb, var(--accent) 72%, #000); }
+.btn.primary:active { transform: translateY(2px); box-shadow: 0 1px 0 color-mix(in srgb, var(--accent) 72%, #000); }
+.stat, .panel, .cycle, .empty { border-radius: 20px; box-shadow: 0 2px 0 var(--edge); }
+.grid > :nth-child(6n+1) { --c: var(--c1); } .grid > :nth-child(6n+2) { --c: var(--c2); } .grid > :nth-child(6n+3) { --c: var(--c3); }
+.grid > :nth-child(6n+4) { --c: var(--c4); } .grid > :nth-child(6n+5) { --c: var(--c5); } .grid > :nth-child(6n+6) { --c: var(--c6); }
+.grid > .card:not(.add-card) { background: color-mix(in srgb, var(--c) 11%, var(--surface)); border-color: color-mix(in srgb, var(--c) 35%, var(--line)); border-top: 6px solid var(--c); border-radius: 20px; }
+.grid > .card:not(.add-card) h3 { color: color-mix(in srgb, var(--c) 70%, var(--fg)); }
 </style>
 </head>
 <body>
@@ -1094,7 +1114,7 @@ function fitText(ctx, str, maxW) {
 }
 function drawWrap(ctx, sc, t, p) {
   const W = WRAP_W, H = WRAP_H;
-  const pal = sc.k === "domain" ? (sc.v > 0 ? ["#1f7a5a", "#0f3d30"] : sc.v < 0 ? ["#b5651d", "#5a2f10"] : ["#4a5d8f", "#222c4a"]) : ["#2f4690", "#141d45"];
+  const pal = sc.k === "domain" ? (sc.v > 0 ? ["#2f8f6b", "#14473a"] : sc.v < 0 ? ["#e0702f", "#7a2d12"] : ["#d9708f", "#6b2a4a"]) : ["#e4572e", "#7a1f12"];
   const g = ctx.createLinearGradient(0, 0, W * 0.4, H); g.addColorStop(0, pal[0]); g.addColorStop(1, pal[1]);
   ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   const a = (d, len = 0.6) => Math.max(0, Math.min(1, (t - d) / len));
