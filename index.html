@@ -197,6 +197,7 @@ input[type=date] { border: 1px solid var(--line); background: var(--surface); bo
 .dash-toggle { display: flex; flex-direction: column; gap: 6px; }
 .gsec { display: flex; flex-direction: column; gap: 10px; }
 .gsec .cnt { color: var(--muted); font-weight: 400; font-size: 0.9rem; }
+.span-row input[type=text] { flex: 1 1 100%; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 10px; padding: 8px 10px; font: inherit; }
 .span-box { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .span-row select { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 10px; padding: 7px 10px; }
 .ongoing-mark { width: 18px; text-align: center; color: var(--accent); font-weight: 700; }
@@ -249,22 +250,22 @@ const CYCLE_KEYS = ["yearly", "quarterly", "casual"];
 
 const LIBRARY = {
   health: { match: ["health", "fitness", "body", "wellbeing", "wellness"],
-    ideas: ["Walk 8,000 steps on most days", "Strength training twice a week", "In bed by 10:30pm on weeknights", "Cook a home meal 5 nights a week", "Book an annual check-up", "Drink water before coffee each morning"],
+    ideas: ["Walk 8000 steps on most days", "Strength training twice a week", "In bed by 10:30pm on weeknights", "Keep mobile phone away from bedroom at night", "No screens for 45 minutes before sleep", "No sugary drinks", "Get 10 minutes of outdoor light within an hour of waking up"],
     tips: ["Pick one habit at a time and attach it to something you already do.", "Track the behaviour (sessions done), not only the outcome (weight, times).", "Plan for bad weeks: decide your minimum version in advance, like a 10-minute walk."] },
   family: { match: ["family", "kids", "children", "parents", "partner"],
-    ideas: ["One device-free family dinner each week", "Call parents every Sunday", "A monthly one-on-one outing with each child", "Plan a family trip for next year", "Start a shared photo album", "Learn more of the family history from older relatives"],
+    ideas: ["Learn more of the family history from older relatives", "Call parents every week", "A monthly one-on-one outing with each child", "Plan a family trip", "Pause what I’m doing and greet any family member coming home walking through the door", "Share one funny story, observation, or highlight from the day with family", "Play a boardgame with the family"],
     tips: ["Put family time in the calendar like any other commitment.", "Small, regular rituals usually matter more than big occasional events.", "Ask each family member what they want more of, rather than guessing."] },
   career: { match: ["career", "work", "job", "business"],
-    ideas: ["Finish one course or certification this year", "Ask for feedback from my manager each quarter", "Update my CV and portfolio", "Have coffee with one new contact a month", "Block two hours of deep work daily"],
+    ideas: ["Finish one course or certification this year", "Update my CV and portfolio", "Have coffee with one new contact a month", "Block two hours of deep work daily", "Block X days for project Y"],
     tips: ["Write down what you accomplished each week; it makes reviews and CVs easy.", "Build genuine, reciprocal networks.", "Seek mentors for candid advice and perspective.", "Protect your best hours for your most important work."] },
   money: { match: ["finance", "money", "financial", "savings", "budget"],
-    ideas: ["Build an emergency fund of three months' expenses", "Review subscriptions and cancel unused ones", "Automate a fixed transfer to savings on payday", "Check my superannuation or pension settings", "Track spending for one full month"],
+    ideas: ["Build an emergency fund of three months' expenses", "Review subscriptions and cancel unused ones", "Check my superannuation or pension settings", "Track spending for one full month", "Schedule meeting with independent financial adviser to plan financial goals", "Make extra repayments of a total of $ X into the homeloan"],
     tips: ["Automate good decisions so they happen without willpower.", "Know your monthly fixed costs before setting savings targets.", "For investment or tax decisions, check with a licensed adviser."] },
   creativity: { match: ["creativ", "music", "painting", "writing", "craft"],
     ideas: ["Spend 20 minutes on a creative project each week", "Finish one small creative project this season", "Try a new medium or technique", "Share something I've made with someone", "Visit a gallery, gig or live performance each month"],
     tips: ["Make time for creating before consuming.", "Choose small, finishable projects; finishing builds momentum.", "Allow rough drafts: quantity comes before quality."] },
   relationships: { match: ["friends", "friendship", "relationship", "social", "love", "community"],
-    ideas: ["Message one old friend each week", "Host a dinner once a month", "Join a club, team or class", "Plan a regular date night", "Volunteer once a month"],
+    ideas: ["Message X", "Call Y", "Have coffee/lunch/dinner with Z", "Organise a date night with A", "Create birthdate calendar and reminders for all friends", "Send X an apology/thank you/appreciation note"],
     tips: ["Friendships mostly grow through repeated, low-effort contact.", "Say yes to invitations more often than feels natural.", "Make the plan specific: a day, a time, a place."] },
   growth: { match: ["growth", "learning", "personal", "mind", "spiritual", "self"],
     ideas: ["Read 12 books this year", "Learn the basics of a new language", "Journal for five minutes each evening", "Try one new thing each month", "Practise meditation three times a week"],
@@ -273,7 +274,7 @@ const LIBRARY = {
     ideas: ["Spend one afternoon a week on a hobby", "Take a trip somewhere new", "Finish one creative project", "Have a weekend with no plans each month"],
     tips: ["Rest and play deserve calendar space too.", "Lower the bar: a hobby doesn't need to become a side hustle."] },
   home: { match: ["home", "house", "environment", "space"],
-    ideas: ["Declutter one room a month", "Set up a weekly reset routine", "Finish the long-postponed repair", "Grow some herbs or plants"],
+    ideas: ["Declutter one room", "Grow some herbs or plants", "Repair X", "Repaint Y"],
     tips: ["Fifteen minutes a day beats one exhausting weekend.", "Decide where things live; mess is often things without a home."] },
 };
 const GENERIC = { ideas: ["Define what 'going well' looks like in this area", "Pick one small weekly habit", "Set one goal for the next three months"],
@@ -728,16 +729,20 @@ function renderDetail(d) {
   const goalItem = g => {
     const ongoingOpen = g.kind === "ongoing" && !g.done;
     const editing = editSpanId === g.id && !g.done;
-    const chip = g.done ? null : h("button", { class: "tfbtn", title: ongoingOpen ? "Change how often" : "Set a timeframe or make it an ongoing habit", onclick: () => { editSpanId = g.id; render(); } }, ongoingOpen ? "edit" : (g.span ? "change" : "+ timeframe / habit"));
+    const chip = g.done ? null : h("button", { class: "tfbtn", title: "Edit this goal", onclick: () => { editSpanId = g.id; render(); } }, "✎ edit");
     const grad = ongoingOpen ? h("button", { class: "tfbtn", title: "Move to completed as an established habit", onclick: () => { g.done = true; g.doneAt = new Date().toISOString(); g.habit = true; commit(); toast("Habit formed. Well done."); } }, "✓ It's a habit now") : null;
     const tf = editing ? goalTypeFields(g, null, "es-" + g.id) : null;
+    const tInp = editing ? h("input", { type: "text", id: "et-" + g.id, "aria-label": "Goal text", maxlength: "200" }) : null;
+    if (tInp) tInp.value = g.text;
+    const saveEdit = () => { const t = tInp.value.trim(); if (!t) { toast("A goal needs some text"); return; } g.text = t; applyMeta(g, tf.get()); editSpanId = null; commit(); };
+    if (tInp) tInp.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); saveEdit(); } });
     return h("li", { class: "goal" + (g.done ? " done" : "") },
       ongoingOpen ? h("span", { class: "ongoing-mark", title: "Ongoing habit", "aria-label": "Ongoing habit" }, "↻")
         : h("input", { type: "checkbox", id: "g-" + g.id, checked: g.done, "aria-label": "Mark done", onchange: e => { g.done = e.target.checked; g.doneAt = g.done ? new Date().toISOString() : null; if (!g.done) delete g.habit; commit(); } }),
       goalLabel(g, editing ? null : h("span", null, chip, grad)),
       h("button", { class: "x", "aria-label": "Remove goal", title: "Remove", onclick: () => { d.goals = d.goals.filter(x => x.id !== g.id); commit(); } }, "×"),
-      editing ? h("div", { class: "span-row", style: "grid-column:1/-1" }, tf.row,
-        h("button", { class: "btn", onclick: () => { applyMeta(g, tf.get()); editSpanId = null; commit(); } }, "Save"),
+      editing ? h("div", { class: "span-row", style: "grid-column:1/-1" }, tInp, tf.row,
+        h("button", { class: "btn", onclick: saveEdit }, "Save"),
         (g.span || g.freq) ? h("button", { class: "btn ghost", onclick: () => { delete g.span; delete g.freq; editSpanId = null; commit(); } }, "Clear") : null,
         h("button", { class: "btn ghost", onclick: () => { editSpanId = null; render(); } }, "Cancel")) : null);
   };
@@ -763,7 +768,6 @@ function renderDetail(d) {
     h("ul", { class: "res-list" }, lib.ideas.map(idea => h("li", null, h("span", null, idea),
       have.has(idea.toLowerCase()) ? h("span", { class: "muted", style: "font-size:.8rem" }, "Added")
         : h("button", { class: "btn", style: "padding:3px 10px;font-size:.8rem", onclick: () => { d.goals.push({ id: uid(), text: idea, done: false, createdAt: new Date().toISOString() }); commit(); toast("Added to goals"); } }, "+ Goal"))))));
-  right.append(h("section", { class: "panel" }, h("h3", null, d.name + " tips"), h("ul", { class: "tips" }, lib.tips.map(t => h("li", null, t)))));
 
   grid.append(left, right); wrap.append(grid);
   return wrap;
