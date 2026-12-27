@@ -102,7 +102,8 @@ button.card:hover { border-color: var(--accent); }
 .rows { display: flex; flex-direction: column; gap: 8px; }
 .row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; font-size: 0.85rem; }
 .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); white-space: nowrap; }
-.pill .arr { font-weight: 800; letter-spacing: -1px; font-size: 0.95em; }
+.pill .arr { display: inline-flex; align-items: center; }
+.arrsvg { display: block; }
 .pill i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .card .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--muted); }
 .add-card { border-style: dashed; align-items: center; justify-content: center; color: var(--muted); min-height: 180px; background: transparent; font-weight: 500; }
@@ -342,6 +343,22 @@ function h(tag, attrs, ...kids) {
 }
 const app = (el, ...kids) => el.append(...kids.flat().filter(k => k != null && k !== false));
 const svg = (tag, attrs) => { const el = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) el.setAttribute(k, attrs[k]); return el; };
+// Arrows are drawn as shapes, not text, so they look the same on every phone and font.
+const ARROW_PATHS = {
+  up: ["M6 14V3", "M1.8 7.2L6 3l4.2 4.2"],
+  down: ["M6 2v11", "M1.8 8.8L6 13l4.2-4.2"],
+  flat: ["M2 8h11", "M9 3.8L13.2 8 9 12.2"],
+  diag: ["M3 3l9 9", "M12 5v7H5"],
+  both: ["M6 2v12", "M2.2 5.6L6 2l3.8 3.6", "M2.2 10.4L6 14l3.8-3.6"],
+  tick: ["M2.5 8.5l3.7 3.7L13.5 4.5"],
+};
+function arrowSvg(kind, h2) {
+  const parts = { "-2": ["down", "down"], "-1": ["down"], "0": ["flat"], "1": ["up"], "2": ["up", "up"] }[kind] || [kind];
+  const wEach = parts[0] === "flat" || parts[0] === "diag" || parts[0] === "tick" ? 16 : 12;
+  const el = svg("svg", { viewBox: "0 0 " + (wEach * parts.length + (parts.length - 1) * 2) + " 16", width: String(Math.round(h2 * (wEach * parts.length + (parts.length - 1) * 2) / 16)), height: String(h2), fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false", class: "arrsvg" });
+  parts.forEach((k, i) => ARROW_PATHS[k].forEach(d => el.append(svg("path", { d, transform: "translate(" + (i * (wEach + 2)) + " 0)" }))));
+  return el;
+}
 
 const SPAN_UNITS = ["days", "weeks", "months", "years"];
 function spanLabel(sp) {
@@ -552,7 +569,7 @@ function ago(iso) {
 function pill(v) {
   const s = scaleOf(v);
   if (!s) return h("span", { class: "pill muted" }, "Not rated");
-  return h("span", { class: "pill" }, h("b", { class: "arr", style: "color:" + s.c, "aria-hidden": "true" }, { "-2": "↓↓", "-1": "↓", "0": "→", "1": "↑", "2": "↑↑" }[v]), s.label);
+  return h("span", { class: "pill" }, h("b", { class: "arr", style: "color:" + s.c, "aria-hidden": "true" }, arrowSvg(String(v), 13)), s.label);
 }
 function addDomain(name) {
   name = name.trim(); if (!name) return;
@@ -1165,6 +1182,14 @@ function drawWrap(ctx, sc, t, p) {
   const fade = Math.max(0, Math.min(1, (sc.dur - t) / 0.4));
   const font = (size, weight, italic) => (italic ? "italic " : "") + weight + " " + size + "px Inter, system-ui, -apple-system, sans-serif";
   const T = (str, x, y, size, weight, alpha, align, italic) => { ctx.globalAlpha = Math.max(0, Math.min(1, alpha)) * fade; ctx.fillStyle = "#fff"; ctx.font = font(size, weight, italic); ctx.textAlign = align || "center"; ctx.textBaseline = "middle"; ctx.fillText(str, x, y); ctx.globalAlpha = 1; };
+  const drawArrow = (v, x, y, size, alpha) => {
+    const parts = { "-2": ["down", "down"], "-1": ["down"], "0": ["flat"], "1": ["up"], "2": ["up", "up"] }[v] || ["flat"];
+    const u = size / 16, wEach = parts[0] === "flat" ? 16 : 12, total = wEach * parts.length + (parts.length - 1) * 2;
+    ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, alpha)) * fade; ctx.strokeStyle = "#fff"; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.translate(x - total * u / 2, y - size / 2); ctx.scale(u, u); ctx.lineWidth = 2.4;
+    parts.forEach((k, i) => { ctx.save(); ctx.translate(i * (wEach + 2), 0); ARROW_PATHS[k].forEach(d => ctx.stroke(new Path2D(d))); ctx.restore(); });
+    ctx.restore();
+  };
   const block = (str, x, y, size, weight, maxW, lh, alpha, maxLines, italic) => {
     ctx.font = font(size, weight, italic); let ls = wrapLines(ctx, str, maxW);
     if (ls.length > maxLines) { ls = ls.slice(0, maxLines); ls[maxLines - 1] = fitText(ctx, ls[maxLines - 1] + "…", maxW); }
@@ -1177,14 +1202,13 @@ function drawWrap(ctx, sc, t, p) {
     T(sc.sub, W / 2, 560 + n * 118 + 30 + dy, 40, 500, a(0.9) * 0.85);
   } else if (sc.k === "overview") {
     block(sc.head, W / 2, 300, 66, 800, W - 120, 80, a(0.1), 3);
-    [["↑", sc.counts.up, "improved"], ["→", sc.counts.steady, "steady"], ["↓", sc.counts.down, "declined"]].forEach(([ar, n, lab], i) => {
+    [["1", sc.counts.up, "improved"], ["0", sc.counts.steady, "steady"], ["-1", sc.counts.down, "declined"]].forEach(([ar, n, lab], i) => {
       const al = a(0.7 + i * 0.35), y = 660 + i * 170, val = Math.round(n * e3(a(0.9 + i * 0.35, 0.9)));
-      T(ar, 150, y, 110, 800, al); T(String(val), 310, y, 130, 800, al); T(lab, 410, y + 8, 52, 600, al, "left");
+      drawArrow(ar, 150, y, 96, al); T(String(val), 310, y, 130, 800, al); T(lab, 410, y + 8, 52, 600, al, "left");
     });
   } else if (sc.k === "domain") {
     T(sc.name, W / 2, 270 + (1 - e3(a(0.1))) * 30, 88, 800, a(0.1));
-    const arrow = { "-2": "↓↓", "-1": "↓", "0": "→", "1": "↑", "2": "↑↑" }[sc.v];
-    T(arrow, W / 2, 560, Math.max(1, Math.round(260 * e3(a(0.35, 0.7)))), 800, a(0.35, 0.3));
+    drawArrow(String(sc.v), W / 2, 560, Math.max(1, Math.round(230 * e3(a(0.35, 0.7)))), a(0.35, 0.3));
     T(scaleOf(sc.v).label, W / 2, 780, 58, 700, a(0.9));
     if (sc.quote) block("“" + sc.quote + "”", W / 2, 920, 40, 500, W - 140, 56, a(1.4), 5, true);
   } else if (sc.k === "list") {
@@ -1281,7 +1305,7 @@ function openWrap(cycle) {
 }
 function renderResult(host) {
   const r = checkin.result;
-  const glyph = { up: "↑", down: "↗", mixed: "↕", steady: "→", neutral: "✓" }[r.tone];
+  const glyph = arrowSvg({ up: "up", down: "diag", mixed: "both", steady: "flat", neutral: "tick" }[r.tone], 30);
   const col = { up: "var(--s-p2)", down: "var(--accent)", mixed: "var(--series2)", steady: "var(--s-0)", neutral: "var(--accent)" }[r.tone];
   const close = () => { checkin = null; render(); };
   const sheet = h("div", { class: "sheet result", role: "dialog", "aria-modal": "true", "aria-label": r.title },
