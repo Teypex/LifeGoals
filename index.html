@@ -401,17 +401,55 @@ function applyMeta(g, m) {
   if (m && m.kind === "ongoing") { g.kind = "ongoing"; if (m.freq) g.freq = m.freq; }
   else if (m && m.span) g.span = m.span;
 }
+function effGoal(g) {
+  const e = checkin && checkin.edits && checkin.edits[g.id];
+  if (!e) return g;
+  const c = { ...g, text: e.text }; applyMeta(c, e); return c;
+}
 function checkinGoalBlocks(d, flush) {
-  const oneoffs = d.goals.filter(g => !g.done && g.kind !== "ongoing");
-  const habits = d.goals.filter(g => !g.done && g.kind === "ongoing");
-  const row = (g, map, idp) => h("li", { class: "goal" + (map[g.id] ? " done" : ""), style: "grid-template-columns:auto 1fr" },
-    h("input", { type: "checkbox", id: idp + g.id, checked: !!map[g.id], onchange: ev => { if (flush) flush(); map[g.id] = ev.target.checked; renderSheet(); } }), goalLabel(g));
+  const open = d.goals.filter(g => !g.done).map(effGoal);
+  const oneoffs = open.filter(g => g.kind !== "ongoing");
+  const habits = open.filter(g => g.kind === "ongoing");
+  const row = (g, map, idp) => {
+    const editing = checkin.editing === g.id;
+    const edited = !!(checkin.edits && checkin.edits[g.id]);
+    const btn = editing ? null : h("span", null, edited ? h("span", { class: "tf" }, "· edited") : null,
+      h("button", { class: "tfbtn", title: "Edit this goal", onclick: () => { if (flush) flush(); checkin.editing = g.id; renderSheet(); } }, "✎ edit"));
+    let editor = null;
+    if (editing) {
+      const tInp = h("input", { type: "text", id: "cet-" + g.id, "aria-label": "Goal text", maxlength: "200" }); tInp.value = g.text;
+      const tf = goalTypeFields(g, null, "ce-" + g.id);
+      const done = () => { const t = tInp.value.trim(); if (!t) { toast("A goal needs some text"); return; } checkin.edits[g.id] = { text: t, ...tf.get() }; checkin.editing = null; renderSheet(); };
+      tInp.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); done(); } });
+      editor = h("div", { class: "span-row", style: "grid-column:1/-1" }, tInp, tf.row,
+        h("button", { class: "btn", onclick: done }, "Done"),
+        h("button", { class: "btn ghost", onclick: () => { checkin.editing = null; renderSheet(); } }, "Cancel"));
+    }
+    return h("li", { class: "goal" + (map[g.id] ? " done" : ""), style: "grid-template-columns:auto 1fr" },
+      h("input", { type: "checkbox", id: idp + g.id, checked: !!map[g.id], onchange: ev => { if (flush) flush(); map[g.id] = ev.target.checked; renderSheet(); } }), goalLabel(g, btn), editor);
+  };
   return [
-    oneoffs.length ? h("div", { class: "q" }, h("span", { style: "font-weight:600" }, "Goals going forward"), h("span", { class: "muted", style: "font-size:.85rem" }, "Tick any you've completed."),
+    oneoffs.length ? h("div", { class: "q" }, h("span", { style: "font-weight:600" }, "Goals going forward"), h("span", { class: "muted", style: "font-size:.85rem" }, "Tick any you've completed, or edit them."),
       h("ul", { class: "goals" }, oneoffs.map(g => row(g, checkin.goalsToggle, "cg-")))) : null,
     habits.length ? h("div", { class: "q" }, h("span", { style: "font-weight:600" }, "Ongoing habits"), h("span", { class: "muted", style: "font-size:.85rem" }, "Did you keep these up since last time? They stay on your list."),
       h("ul", { class: "goals" }, habits.map(g => row(g, checkin.keptToggle, "kg-")))) : null,
   ];
+}
+function newGoalsParts(d) {
+  const pending = checkin.newGoals[d.id] || (checkin.newGoals[d.id] = []);
+  const gInp = h("input", { type: "text", id: "ng-" + d.id, placeholder: "New goal, e.g. " + libraryFor(d.name).ideas[0] });
+  gInp.value = checkin.draft[d.id] || "";
+  gInp.addEventListener("input", () => { checkin.draft[d.id] = gInp.value; });
+  const flush = () => { const v = (checkin.draft[d.id] || "").trim(); if (v) { const m = checkin.draftMeta[d.id] || {}; pending.push({ text: v, kind: m.kind, span: m.span || null, freq: m.freq || null }); } checkin.draft[d.id] = ""; checkin.draftMeta[d.id] = null; };
+  const tf = goalTypeFields(checkin.draftMeta[d.id], m => { checkin.draftMeta[d.id] = m; }, "ngt-" + d.id);
+  const addNew = () => { flush(); renderSheet(); setTimeout(() => $("ng-" + d.id)?.focus(), 0); };
+  gInp.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); addNew(); } });
+  const block = h("div", { class: "q" }, h("span", { style: "font-weight:600" }, "New goals"),
+    pending.length ? h("ul", { class: "goals" }, pending.map((t, i) => h("li", { class: "goal", style: "grid-template-columns:1fr auto" }, goalLabel(t),
+      h("button", { class: "x", "aria-label": "Remove new goal", onclick: () => { pending.splice(i, 1); renderSheet(); } }, "×")))) : null,
+    h("div", { class: "inline-add" }, gInp, h("button", { class: "btn", onclick: addNew }, "Add")),
+    tf.row);
+  return { flush, block };
 }
 let editSpanId = null;
 
@@ -810,7 +848,7 @@ function startCheckin(cycle) {
   if (!state.domains.length) return;
   const entries = {};
   state.domains.forEach(d => entries[d.id] = { change: null, note: "", good: "", hard: "" });
-  checkin = { cycle: CYCLES[cycle] ? cycle : null, chosen: false, step: 0, entries, goalsToggle: {}, newGoals: {}, draft: {}, draftMeta: {}, keptToggle: {}, since: "" };
+  checkin = { cycle: CYCLES[cycle] ? cycle : null, chosen: false, step: 0, entries, goalsToggle: {}, newGoals: {}, edits: {}, editing: null, draft: {}, draftMeta: {}, keptToggle: {}, since: "" };
   render();
 }
 function cycleLine(key) {
@@ -873,28 +911,30 @@ function renderSheet() {
     };
     const note = h("textarea", { id: "note-" + d.id, placeholder: "What's behind this? Anything to remember next time (optional)" });
     note.value = e.note; note.addEventListener("input", () => e.note = note.value);
-    const openGoals = d.goals.filter(g => !g.done);
+    const np = newGoalsParts(d);
     app(sheet, 
       h("div", null, h("span", { class: "eyebrow" }, "Domain " + (step + 1) + " of " + doms.length + " · " + CYCLES[checkin.cycle].label + " check-in"), h("h2", { style: "font-size:1.6rem;margin-top:4px" }, d.name)),
       scaleQ("change", "Overall change since " + base),
-      checkinGoalBlocks(d, null),
       h("div", { class: "q" }, h("span", { style: "font-weight:600" }, "Notes"), note),
+      checkinGoalBlocks(d, np.flush),
+      np.block,
       h("div", { class: "nav" },
         h("div", { style: "display:flex;gap:8px" },
           h("button", { class: "btn ghost", onclick: () => { checkin = null; render(); } }, "Cancel"),
-          h("button", { class: "btn", onclick: () => { if (checkin.step > 0) checkin.step--; else checkin.chosen = false; renderSheet(); } }, "Back")),
-        h("button", { class: "btn primary", onclick: () => { checkin.step++; renderSheet(); host.querySelector(".sheet-bg").scrollTop = 0; } }, step === doms.length - 1 ? "Review" : "Next: " + doms[step + 1].name)));
+          h("button", { class: "btn", onclick: () => { np.flush(); checkin.editing = null; if (checkin.step > 0) checkin.step--; else checkin.chosen = false; renderSheet(); } }, "Back")),
+        h("button", { class: "btn primary", onclick: () => { np.flush(); checkin.editing = null; checkin.step++; renderSheet(); host.querySelector(".sheet-bg").scrollTop = 0; } }, step === doms.length - 1 ? "Review" : "Next: " + doms[step + 1].name)));
   } else {
     const casual = checkin.cycle === "casual";
     const completing = Object.values(checkin.goalsToggle).filter(Boolean).length;
     const kept = Object.values(checkin.keptToggle).filter(Boolean).length;
     const added = Object.values(checkin.newGoals).reduce((n, a) => n + a.length, 0);
     const has = d => { const e = checkin.entries[d.id]; return casual ? !!(e.good.trim() || e.hard.trim()) : (e.change !== null || !!e.note.trim()); };
-    const canSave = doms.some(has) || (casual && (completing > 0 || added > 0 || kept > 0));
+    const edited = Object.keys(checkin.edits).length;
+    const canSave = doms.some(has) || (casual && (completing > 0 || added > 0 || kept > 0 || edited > 0));
     const head = h("div", { class: "summary-row muted", style: "font-size:.75rem;text-transform:uppercase;letter-spacing:.06em" }, h("span", null, "Domain"), h("span", null, casual ? "Noted" : "Change"));
     const rows = doms.map(d => {
       const e = checkin.entries[d.id];
-      if (!casual) return h("div", { class: "summary-row" }, h("span", { style: "font-weight:600;min-width:0" }, d.name), pill(e.change));
+      if (!casual) { const ng0 = (checkin.newGoals[d.id] || []).length; return h("div", { class: "summary-row" }, h("span", { style: "font-weight:600;min-width:0" }, d.name, ng0 ? h("span", { class: "muted", style: "font-weight:400;font-size:.8rem" }, " · " + ng0 + " new goal" + (ng0 === 1 ? "" : "s")) : null), pill(e.change)); }
       const parts = []; const ng = (checkin.newGoals[d.id] || []).length;
       if (e.good.trim()) parts.push("went well"); if (e.hard.trim()) parts.push("hard"); if (ng) parts.push(ng + " new goal" + (ng === 1 ? "" : "s"));
       return h("div", { class: "summary-row" }, h("span", { style: "font-weight:600;min-width:0" }, d.name), h("span", { class: "muted", style: "font-size:.82rem" }, parts.length ? parts.join(" · ") : "Nothing noted"));
@@ -904,6 +944,7 @@ function renderSheet() {
       completing ? h("p", null, completing + " goal" + (completing === 1 ? "" : "s") + " will be marked complete.") : null,
       kept ? h("p", null, kept + " ongoing habit" + (kept === 1 ? "" : "s") + " kept up.") : null,
       added ? h("p", null, added + " new goal" + (added === 1 ? "" : "s") + " will be added.") : null,
+      edited ? h("p", null, edited + " goal" + (edited === 1 ? "" : "s") + " will be updated.") : null,
       !canSave ? h("p", { class: "muted" }, casual ? "Nothing noted yet. Go back and add a note, tick a goal or add a new goal to save." : "Nothing rated yet. Go back and rate at least one domain to save.") : null,
       h("div", { class: "nav" },
         h("button", { class: "btn", onclick: () => { checkin.step--; renderSheet(); } }, "Back"),
@@ -919,25 +960,14 @@ function casualStep(sheet, doms, step, host, when) {
     return h("div", { class: "q" }, h("label", { for: key + "-" + d.id, style: "font-weight:600" }, label), t);
   };
   const openGoals = d.goals.filter(g => !g.done);
-  const pending = checkin.newGoals[d.id] || (checkin.newGoals[d.id] = []);
-  const gInp = h("input", { type: "text", id: "ng-" + d.id, placeholder: "New goal, e.g. " + libraryFor(d.name).ideas[0] });
-  gInp.value = checkin.draft[d.id] || "";
-  gInp.addEventListener("input", () => { checkin.draft[d.id] = gInp.value; });
-  const flush = () => { const v = (checkin.draft[d.id] || "").trim(); if (v) { const m = checkin.draftMeta[d.id] || {}; pending.push({ text: v, kind: m.kind, span: m.span || null, freq: m.freq || null }); } checkin.draft[d.id] = ""; checkin.draftMeta[d.id] = null; };
-  const tf = goalTypeFields(checkin.draftMeta[d.id], m => { checkin.draftMeta[d.id] = m; }, "ngt-" + d.id);
-  const addNew = () => { flush(); renderSheet(); setTimeout(() => $("ng-" + d.id)?.focus(), 0); };
-  gInp.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); addNew(); } });
-  const go = fn => () => { flush(); fn(); renderSheet(); host.querySelector(".sheet-bg").scrollTop = 0; };
+  const { flush, block: newBlock } = newGoalsParts(d);
+  const go = fn => () => { flush(); checkin.editing = null; fn(); renderSheet(); host.querySelector(".sheet-bg").scrollTop = 0; };
   app(sheet,
     h("div", null, h("span", { class: "eyebrow" }, "Domain " + (step + 1) + " of " + doms.length + " · Casual check-in"), h("h2", { style: "font-size:1.6rem;margin-top:4px" }, d.name)),
     ta("good", "What has gone well " + when + "?", "Wins, good moments, things you're grateful for (optional)"),
     ta("hard", "What has been hard " + when + "?", "Setbacks, worries, things that didn't go to plan (optional)"),
     checkinGoalBlocks(d, flush),
-    h("div", { class: "q" }, h("span", { style: "font-weight:600" }, "New goals"),
-      pending.length ? h("ul", { class: "goals" }, pending.map((t, i) => h("li", { class: "goal", style: "grid-template-columns:1fr auto" }, goalLabel(t),
-        h("button", { class: "x", "aria-label": "Remove new goal", onclick: () => { pending.splice(i, 1); renderSheet(); } }, "×")))) : null,
-      h("div", { class: "inline-add" }, gInp, h("button", { class: "btn", onclick: addNew }, "Add")),
-      tf.row),
+    newBlock,
     h("div", { class: "nav" },
       h("div", { style: "display:flex;gap:8px" },
         h("button", { class: "btn ghost", onclick: () => { checkin = null; render(); } }, "Cancel"),
@@ -962,7 +992,7 @@ function casualMessage(entries, completedGoals, addedGoals, keptGoals) {
   if (hard) counts.push("Hard: " + hard + " area" + (hard === 1 ? "" : "s"));
   return { tone: "neutral", title, body, extra, counts };
 }
-function checkinMessage(entries, completedGoals) {
+function checkinMessage(entries, completedGoals, addedGoals) {
   const vals = Object.entries(entries);
   const named = vals.map(([id, e]) => ({ name: state.domains.find(d => d.id === id)?.name || "", ...e }));
   const ch = named.filter(e => typeof e.change === "number");
@@ -993,6 +1023,7 @@ function checkinMessage(entries, completedGoals) {
   if ((tone === "down" || tone === "mixed") && up.length) extra.push("Bright spot: " + up.map(e => e.name).join(", ") + ".");
   if (tone === "down" && (avg <= -1 || ch.some(e => e.change === -2))) extra.push("If things feel heavy, talking it over with someone you trust can really help.");
   if (completedGoals) extra.push("You completed " + completedGoals + " goal" + (completedGoals === 1 ? "" : "s") + " this time.");
+  if (addedGoals) extra.push("You added " + addedGoals + " new goal" + (addedGoals === 1 ? "" : "s") + " going forward.");
   return { tone, title, body, extra, counts: ch.length ? [up.length + " improving", steady.length + " steady", down.length + " declining"] : [] };
 }
 // ---------- calendar and cycles ----------
@@ -1310,6 +1341,7 @@ function saveCheckin() {
   }
   const prev = lastSession(cycle);
   const since = casual && checkin.since && checkin.since <= todayYmd() ? checkin.since : null;
+  state.domains.forEach(d => d.goals.forEach(g => { const ed = checkin.edits[g.id]; if (ed) { g.text = ed.text; applyMeta(g, ed); } }));
   const askedIds = state.domains.flatMap(d => d.goals.filter(g => !g.done && g.kind === "ongoing").map(g => g.id));
   const sess = { id: uid(), at: now, cycle, since, prevAt: prev ? prev.at : null, entries };
   if (askedIds.length) sess.habits = { asked: askedIds, kept: askedIds.filter(id => checkin.keptToggle[id]) };
@@ -1318,8 +1350,8 @@ function saveCheckin() {
   const completed = Object.values(checkin.goalsToggle).filter(Boolean).length;
   state.domains.forEach(d => d.goals.forEach(g => { if (checkin.goalsToggle[g.id]) { g.done = true; g.doneAt = now; } }));
   let added = 0;
-  if (casual) state.domains.forEach(d => (checkin.newGoals[d.id] || []).forEach(t => { const g = { id: uid(), text: t.text, done: false, createdAt: now }; applyMeta(g, t); d.goals.push(g); added++; }));
-  checkin = { done: true, cycle, at: now, result: casual ? casualMessage(entries, completed, added, keptN) : checkinMessage(entries, completed) };
+  state.domains.forEach(d => (checkin.newGoals[d.id] || []).forEach(t => { const g = { id: uid(), text: t.text, done: false, createdAt: now }; applyMeta(g, t); d.goals.push(g); added++; }));
+  checkin = { done: true, cycle, at: now, result: casual ? casualMessage(entries, completed, added, keptN) : checkinMessage(entries, completed, added) };
   commit();
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && checkin) { checkin = null; render(); } });
