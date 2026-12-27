@@ -672,7 +672,7 @@ function renderDash() {
     const latest = hist.at(-1);
     const open = d.goals.filter(g => !g.done).length;
     grid.append(h("button", { class: "card tone-" + (latest ? ({"-2":"m2","-1":"m1","0":"0","1":"p1","2":"p2"}[Math.max(-2, Math.min(2, Math.round(latest.change)))]) : "none"), onclick: () => { view = { name: "domain", id: d.id }; window.scrollTo(0, 0); render(); } },
-      h("div", { class: "head" }, h("h3", null, d.name), sparkline(hist)),
+      h("div", { class: "head" }, h("h3", null, d.name)),
       h("div", { class: "rows" },
         h("div", { class: "row" }, h("span", { class: "muted" }, "Overall change"), pill(latest?.change)),
         h("span", { class: "muted", style: "font-size:.78rem" }, latest ? CYCLES[latest.cycle].label + " check-in · " + fmtShort(latest.at) : "No " + dashCyc + " check-in yet")),
@@ -705,17 +705,6 @@ function renderDash() {
   return out;
 }
 
-function sparkline(hist) {
-  const W = 96, H = 30, pts = hist.slice(-8).filter(x => typeof x.change === "number");
-  const s = svg("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
-  s.append(svg("line", { x1: 0, x2: W, y1: H / 2, y2: H / 2, stroke: "var(--line)", "stroke-dasharray": "2 3" }));
-  if (!pts.length) return s;
-  const x = i => pts.length === 1 ? W - 4 : 4 + i * (W - 8) / (pts.length - 1);
-  const y = v => H / 2 - v * (H / 2 - 4) / 2;
-  if (pts.length > 1) s.append(svg("polyline", { points: pts.map((p, i) => x(i) + "," + y(p.change)).join(" "), fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round" }));
-  const lp = pts.at(-1); s.append(svg("circle", { cx: x(pts.length - 1), cy: y(lp.change), r: 3.5, fill: scaleOf(lp.change).c }));
-  return s;
-}
 
 function historyChart(hist) {
   const W = 600, H = 220, L = 38, R = 14, T = 12, B = 28;
